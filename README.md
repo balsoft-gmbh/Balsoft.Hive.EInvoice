@@ -46,7 +46,7 @@ var invoice = new Invoice
     Number = "RE-2026-0001",
     IssueDate = new DateTime(2026, 9, 15),
     DueDate = new DateTime(2026, 10, 15),
-    BuyerReference = "04011000-12345-34",          // Leitweg-ID, BT-10
+    BuyerReference = "04011000-12345-03",          // Leitweg-ID, BT-10
     Seller = new Party
     {
         Name = "Balsoft GmbH",
@@ -58,7 +58,7 @@ var invoice = new Invoice
     Buyer = new Party
     {
         Name = "Stadt Musterstadt",
-        ElectronicAddress = new SchemedIdentifier("04011000-12345-34", ElectronicAddressScheme.LeitwegId),
+        ElectronicAddress = new SchemedIdentifier("04011000-12345-03", ElectronicAddressScheme.LeitwegId),
         Address = new PostalAddress { Line1 = "Rathausplatz 1", PostCode = "53111", City = "Bonn", CountryCode = "DE" },
     },
     PaymentInstructions = PaymentInstructions.SepaCreditTransfer("DE89 3704 0044 0532 0130 00"),
@@ -129,6 +129,16 @@ suite breaks valid invoices in 31 specific ways and asserts that the pre-flight 
 same rule id as the KoSIT validator. Where the pre-flight is stricter than the official
 artefact (BR-CL-23 is shadowed in the CII Schematron and never fires), a test documents it.
 The official validators remain authoritative.
+
+On top of the rules, three warnings that receivers' validators (Valitool) also give:
+
+| Rule | Business term | Warns when |
+|---|---|---|
+| `HIVE-03` | BT-31, BT-48, BT-63 | a VAT identifier fails the check digits or format of its country (DE, AT, BE, NL, FR, IT, LU, DK, PL, CH UID; other countries are not judged) |
+| `HIVE-04` | BT-10, BT-49 | a Leitweg-ID fails its format or ISO 7064 MOD 97-10 check digits: BT-49 with scheme 0204, and for XRechnung a BT-10 of the form digits-text-two digits |
+| `HIVE-05` | BT-30, BT-33 | the seller gives neither a legal registration identifier nor additional legal information (register court and number, registered office, managing directors) |
+
+`VatIdentifier.HasValidCheckDigits` and `LeitwegId.IsValid` are public for input forms.
 
 ## Hybrid PDF details
 

@@ -14,7 +14,7 @@ public class ReadmeExampleTests
             Number = "RE-2026-0001",
             IssueDate = new DateTime(2026, 9, 15),
             DueDate = new DateTime(2026, 10, 15),
-            BuyerReference = "04011000-12345-34",          // Leitweg-ID, BT-10
+            BuyerReference = "04011000-12345-03",          // Leitweg-ID, BT-10
             Seller = new Party
             {
                 Name = "Balsoft GmbH",
@@ -26,7 +26,7 @@ public class ReadmeExampleTests
             Buyer = new Party
             {
                 Name = "Stadt Musterstadt",
-                ElectronicAddress = new SchemedIdentifier("04011000-12345-34", ElectronicAddressScheme.LeitwegId),
+                ElectronicAddress = new SchemedIdentifier("04011000-12345-03", ElectronicAddressScheme.LeitwegId),
                 Address = new PostalAddress { Line1 = "Rathausplatz 1", PostCode = "53111", City = "Bonn", CountryCode = "DE" },
             },
             PaymentInstructions = PaymentInstructions.SepaCreditTransfer("DE89 3704 0044 0532 0130 00"),

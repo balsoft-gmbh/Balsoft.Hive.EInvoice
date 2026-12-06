@@ -42,7 +42,7 @@ public static class Samples
             Number = number,
             IssueDate = Issue,
             DueDate = Issue.AddDays(30),
-            BuyerReference = "04011000-12345-34",
+            BuyerReference = "04011000-12345-03",
             PaymentTerms = "Zahlbar innerhalb von 30 Tagen ohne Abzug.",
             Seller = new Party
             {
@@ -56,7 +56,7 @@ public static class Samples
             Buyer = new Party
             {
                 Name = "Muster Kunde GmbH",
-                VatIdentifier = "DE123456789",
+                VatIdentifier = "DE123456788",
                 ElectronicAddress = new SchemedIdentifier("ap@muster-kunde.de", ElectronicAddressScheme.Email),
                 Address = new PostalAddress { Line1 = "Musterstr. 1", PostCode = "10115", City = "Berlin", CountryCode = "DE" },
             },
@@ -375,7 +375,7 @@ public static class Samples
                 LegalAddress = Address("Bonn"),
                 Address = Address("Köln"),
                 ElectronicAddress = new SchemedIdentifier("party@example.com", ElectronicAddressScheme.Email),
-                VatIdentifier = "DE123456789",
+                VatIdentifier = "DE123456788",
             };
             party.GlobalIdentifiers.Add(new SchemedIdentifier("4000001000005", IdentifierScheme.Gln));
             party.Contacts.Add(new Contact { Name = "Name", Department = "Einkauf", TypeCode = "IC", Phone = "+49 221 12345", Fax = "+49 221 12346", Email = "contact@example.com" });

@@ -20,8 +20,11 @@ internal static class FontEmbedder
     {
         var missing = new List<MissingFont>();
         var seen = new HashSet<PdfDictionary>();
+        var cannotEmbed = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var page in doc.Pages)
-            Collect(page.Elements.GetDictionary("/Resources"), missing, seen, depth: 0);
+            Collect(page.Elements.GetDictionary("/Resources"), missing, seen, cannotEmbed, depth: 0);
+        foreach (string name in cannotEmbed)
+            log?.Invoke($"Font '{name}' is not embedded in the carrier and is not a TrueType font, so it cannot be embedded afterwards; the PDF/A check will fail for it. Print the invoice with embedded fonts or with a TrueType font such as Arial.");
         if (missing.Count == 0) return;
 
         var index = FontIndex.Build(extraDirectories.Concat(FontIndex.SystemDirectories()));
@@ -92,7 +95,7 @@ internal static class FontEmbedder
         return (bold, italic);
     }
 
-    private static void Collect(PdfDictionary? resources, List<MissingFont> missing, HashSet<PdfDictionary> seen, int depth)
+    private static void Collect(PdfDictionary? resources, List<MissingFont> missing, HashSet<PdfDictionary> seen, SortedSet<string> cannotEmbed, int depth)
     {
         if (resources is null || depth > 8) return;
         if (resources.Elements.GetDictionary("/Font") is { } fonts)
@@ -107,10 +110,16 @@ internal static class FontEmbedder
                     target = kids.Elements[0] is PdfReference r ? r.Value as PdfDictionary ?? font : kids.Elements[0] as PdfDictionary ?? font;
                     subtype = target.Elements.GetName("/Subtype");
                 }
-                // Only TrueType programs can be embedded as FontFile2 from a .ttf file.
-                if (subtype is not ("/TrueType" or "/CIDFontType2")) continue;
-                if (target.Elements.GetDictionary("/FontDescriptor") is not { } descriptor) continue;
-                if (descriptor.Elements.ContainsKey("/FontFile") || descriptor.Elements.ContainsKey("/FontFile2") || descriptor.Elements.ContainsKey("/FontFile3")) continue;
+                var descriptor = target.Elements.GetDictionary("/FontDescriptor");
+                bool embedded = descriptor is not null && (descriptor.Elements.ContainsKey("/FontFile") || descriptor.Elements.ContainsKey("/FontFile2") || descriptor.Elements.ContainsKey("/FontFile3"));
+                // Only TrueType programs can be embedded as FontFile2 from a .ttf file; a Type 3 font draws its glyphs itself.
+                if (subtype is not ("/TrueType" or "/CIDFontType2"))
+                {
+                    if (!embedded && subtype is "/Type1" or "/MMType1" or "/CIDFontType0")
+                        cannotEmbed.Add(target.Elements.GetName("/BaseFont").TrimStart('/'));
+                    continue;
+                }
+                if (descriptor is null || embedded) continue;
                 if (!seen.Add(descriptor)) continue;
                 missing.Add(new MissingFont(target.Elements.GetName("/BaseFont"), descriptor, subtype == "/CIDFontType2" ? target : null));
             }
@@ -120,7 +129,7 @@ internal static class FontEmbedder
             foreach (var key in xobjects.Elements.Keys)
             {
                 if (xobjects.Elements.GetDictionary(key) is { } xo && xo.Elements.GetName("/Subtype") == "/Form")
-                    Collect(xo.Elements.GetDictionary("/Resources"), missing, seen, depth + 1);
+                    Collect(xo.Elements.GetDictionary("/Resources"), missing, seen, cannotEmbed, depth + 1);
             }
         }
     }

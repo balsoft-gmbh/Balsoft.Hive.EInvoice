@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-06
+
+### Added
+- Pre-flight warnings for what receivers' validators flag beyond the business rules (Valitool VD-Valitool-160, 175
+  and 71): `HIVE-03` when a seller, buyer or tax representative VAT identifier fails its country's check digits,
+  `HIVE-04` when a Leitweg-ID (BT-49 scheme 0204, or an XRechnung BT-10 shaped like one) fails its MOD 97-10 check
+  digits, `HIVE-05` when the seller gives neither BT-30 nor BT-33. Warnings only; no invoice is refused.
+- `VatIdentifier.HasValidCheckDigits` and `LeitwegId.IsValid` / `LooksLike`.
+- The hybrid PDF log names a carrier font that is not embedded and cannot be embedded afterwards (Type 1, such as
+  the standard Helvetica): the PDF/A check fails for it, and before this nothing said why.
+
+### Changed
+- The samples and the README example use a buyer VAT identifier and Leitweg-ID with valid check digits.
+
 ## [1.2.2] - 2026-11-27
 
 ### Fixed

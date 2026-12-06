@@ -94,6 +94,49 @@ public class CarrierRepairTests
         AssertPdfA(pdf, "ax2009-subset");
     }
 
+    /// <summary>A one-page carrier that writes text in the standard Type 1 font Helvetica without embedding it.</summary>
+    private static byte[] Type1Carrier()
+    {
+        string content = "BT /F1 12 Tf 40 800 Td (Rechnung) Tj ET";
+        string[] objects =
+        {
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+            $"<< /Length {content.Length} >>\nstream\n{content}\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        };
+        var pdf = new StringBuilder("%PDF-1.7\n");
+        var offsets = new List<int>();
+        for (int i = 0; i < objects.Length; i++)
+        {
+            offsets.Add(pdf.Length);
+            pdf.Append($"{i + 1} 0 obj\n{objects[i]}\nendobj\n");
+        }
+        int xref = pdf.Length;
+        pdf.Append($"xref\n0 {objects.Length + 1}\n0000000000 65535 f \n");
+        foreach (int o in offsets) pdf.Append($"{o:D10} 00000 n \n");
+        pdf.Append($"trailer\n<< /Size {objects.Length + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+        return Encoding.ASCII.GetBytes(pdf.ToString());
+    }
+
+    [Fact]
+    public void AType1FontThatIsNotEmbeddedIsReported()
+    {
+        var log = new List<string>();
+        HybridPdf.Create(Type1Carrier(), Samples.Standard(), InvoiceProfile.XRechnung, new HybridPdfOptions { Log = log.Add });
+        Assert.Contains(log, l => l.StartsWith("Font 'Helvetica' is not embedded in the carrier and is not a TrueType font", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EmbeddedFontsAreNotReported()
+    {
+        if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) { Assert.Skip("Uses Windows fonts."); return; }
+        var log = new List<string>();
+        HybridPdf.Create(Carriers.Text(unicode: true), Samples.Standard(), InvoiceProfile.XRechnung, new HybridPdfOptions { Log = log.Add });
+        Assert.DoesNotContain(log, l => l.Contains("is not embedded in the carrier", StringComparison.Ordinal));
+    }
+
     private static bool HasTrailingNotdef(byte[] pdf)
     {
         using var doc = PdfReader.Open(new MemoryStream(pdf), PdfDocumentOpenMode.Import);

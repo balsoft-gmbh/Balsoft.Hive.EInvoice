@@ -21,7 +21,7 @@ public sealed class Party
     /// <summary>BT-30 Seller / BT-47 Buyer legal registration identifier (with optional ICD scheme).</summary>
     public SchemedIdentifier? LegalRegistrationIdentifier { get; set; }
 
-    /// <summary>BT-31 Seller / BT-48 Buyer VAT identifier, with the ISO 3166 country prefix (e.g. DE123456789).</summary>
+    /// <summary>BT-31 Seller / BT-48 Buyer VAT identifier, with the ISO 3166 country prefix (e.g. DE123456788).</summary>
     public string? VatIdentifier { get; set; }
 
     /// <summary>BT-32 Seller tax registration identifier (local tax number, "Steuernummer"). Seller only.</summary>
