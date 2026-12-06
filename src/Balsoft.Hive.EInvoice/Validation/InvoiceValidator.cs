@@ -136,6 +136,15 @@ public static class InvoiceValidator
             Country("BR-09", _inv.Seller.Address.CountryCode, "BT-40", "seller");
             if (_inv.Buyer.VatIdentifier is { } buyerVat && Has(buyerVat)) VatPrefix(buyerVat, "BT-48");
             if (_inv.Seller.VatIdentifier is { } sellerVat && Has(sellerVat)) VatPrefix(sellerVat, "BT-31");
+            VatCheckDigits(_inv.Seller.VatIdentifier, "BT-31", "seller");
+            VatCheckDigits(_inv.Buyer.VatIdentifier, "BT-48", "buyer");
+            VatCheckDigits(_inv.SellerTaxRepresentative?.VatIdentifier, "BT-63", "seller tax representative");
+        }
+
+        private void VatCheckDigits(string? vat, string bt, string who)
+        {
+            if (Has(vat) && VatIdentifier.HasValidCheckDigits(vat) == false)
+                Warn("HIVE-03", $"The {who} VAT identifier '{vat}' fails the check digits or format of its country.", bt);
         }
 
         private void Country(string rule, string? code, string bt, string who)
@@ -164,6 +173,13 @@ public static class InvoiceValidator
 
             Schemes(s, "BT-29", "BT-30", "BT-34", "BR-62");
             Schemes(_inv.Buyer, "BT-46", "BT-47", "BT-49", "BR-63");
+
+            if (_inv.Buyer.ElectronicAddress is { Scheme: "0204" } lw && Has(lw.Value) && !LeitwegId.IsValid(lw.Value))
+                Warn("HIVE-04", $"The buyer electronic address '{lw.Value}' (scheme 0204) is not a Leitweg-ID with right check digits.", "BT-49");
+            if (s.LegalRegistrationIdentifier is not { } reg || !Has(reg.Value))
+                if (!Has(s.AdditionalLegalInformation))
+                    Warn("HIVE-05", "The seller gives neither a legal registration identifier nor additional legal information "
+                        + "(register court and number, registered office, managing directors).", "BT-30, BT-33");
 
             if (_inv.Payee is { } payee && !Has(payee.Name))
                 Error("BR-17", "A payee shall have a name.", "BT-59");
@@ -438,6 +454,8 @@ public static class InvoiceValidator
             var s = _inv.Seller;
             var b = _inv.Buyer;
             if (!Has(_inv.BuyerReference)) Error("BR-DE-15", "XRechnung requires the buyer reference, e.g. the Leitweg-ID.", "BT-10");
+            else if (LeitwegId.LooksLike(_inv.BuyerReference) && !LeitwegId.IsValid(_inv.BuyerReference))
+                Warn("HIVE-04", $"The buyer reference '{_inv.BuyerReference}' looks like a Leitweg-ID but fails its format or check digits.", "BT-10");
             if (!Has(_inv.BusinessProcess)) Error("PEPPOL-EN16931-R001", $"XRechnung 3.0 requires the business process, normally {Invoice.PeppolBillingProcess}.", "BT-23");
             if (!XRechnungTypeCodes.Contains((int)_inv.TypeCode))
                 Warn("BR-DE-17", $"XRechnung expects the document types 326, 380, 381, 384, 389, 875, 876 or 877, not {_inv.TypeCode.ToCode()}.", "BT-3");
