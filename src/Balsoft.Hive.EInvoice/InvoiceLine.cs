@@ -35,7 +35,7 @@ public sealed class InvoiceLine
     /// </summary>
     public List<AllowanceCharge> AllowancesAndCharges { get; } = new();
 
-    /// <summary>BT-146 Item net price, after any price discount, per <see cref="PriceBaseQuantity"/> units. Must not be negative.</summary>
+    /// <summary>BT-146 Item net price, after any price discount, per <see cref="PriceBaseQuantity"/> units. Must not be negative, except in EXTENDED.</summary>
     public decimal NetPrice { get; set; }
 
     /// <summary>BT-148 Item gross price, before the price discount.</summary>
@@ -128,6 +128,9 @@ public sealed class ItemAttribute
     /// <summary>BT-X-11 Attribute type code. EXTENDED only.</summary>
     public string? TypeCode { get; set; }
 
+    /// <summary>BT-X-11-1 Code list of <see cref="TypeCode"/>: 6313 (assumed when empty), 6063, 7143, 7405 or FACTUR-X. EXTENDED only.</summary>
+    public string? TypeCodeListId { get; set; }
+
     /// <summary>BT-X-12 Attribute value as a measure. EXTENDED only, where it takes the place of the value (BR-FXEXT-BR-54-2).</summary>
     public decimal? ValueMeasure { get; set; }
 
@@ -188,6 +191,12 @@ public sealed class AllowanceCharge
 
     /// <summary>BT-174, BT-176 VAT exemption reason code. Document level, EXTENDED only.</summary>
     public string? ExemptionReasonCode { get; set; }
+
+    /// <summary>
+    /// The amount including VAT, for invoices calculated from prices including VAT: BT-X-627 and BT-X-628 on document level,
+    /// BT-X-625 and BT-X-626 on a line, BT-X-620 and BT-X-622 on a gross price. EXTENDED only; never calculated.
+    /// </summary>
+    public decimal? AmountIncludingTax { get; set; }
 
     /// <summary>Creates an allowance.</summary>
     public static AllowanceCharge Allowance(decimal amount, string? reason = null, string? reasonCode = null,

@@ -109,6 +109,12 @@ public sealed class InvoiceExtension
     /// <summary>Writes BT-X-262 and BT-X-263, the line total and allowance and charge parts of each VAT basis, calculated from the invoice.</summary>
     public bool WriteVatBasisDetails { get; set; }
 
+    /// <summary>
+    /// BT-X-629 VAT category taxable amount including VAT, one entry per VAT breakdown, matched by category and rate. For
+    /// invoices calculated from prices including VAT; only these three values of each entry are used.
+    /// </summary>
+    public List<ExtendedTax> VatBasesIncludingTax { get; } = new();
+
     /// <summary>BT-X-264 Invoicing period description.</summary>
     public string? InvoicingPeriodDescription { get; set; }
 
@@ -161,6 +167,12 @@ public sealed class ExtendedTax
 
     /// <summary>VAT exemption reason code.</summary>
     public string? ExemptionReasonCode { get; set; }
+
+    /// <summary>
+    /// The amount including VAT: BT-X-619 on a net price, BT-X-630 on a logistics charge, BT-X-629 on a VAT breakdown.
+    /// Not written for an advance payment.
+    /// </summary>
+    public decimal? AmountIncludingTax { get; set; }
 }
 
 /// <summary>BG-X-42 Logistics service charge.</summary>
@@ -296,7 +308,7 @@ public sealed class ExtendedParty
 
     /// <summary>
     /// Local tax identifier. The official workbook lists it for the line level seller and manufacturer only, but the
-    /// official rule BR-FXEXT-03 (Factur-X 1.09.2) rejects any scheme other than VA outside the seller, so a validator refuses it.
+    /// official rule BR-FXEXT-03 (Factur-X 1.10) rejects any scheme other than VA outside the seller, so a validator refuses it.
     /// </summary>
     public string? TaxRegistrationIdentifier { get; set; }
 }
@@ -396,8 +408,31 @@ public sealed class InvoiceLineExtension
     /// <summary>BT-X-34 and following: allowances and charges on the gross price. Take the place of <see cref="InvoiceLine.PriceDiscount"/> when set.</summary>
     public List<AllowanceCharge> GrossPriceAllowancesAndCharges { get; } = new();
 
-    /// <summary>BG-X-4 Tax included in the net price, for B2C.</summary>
+    /// <summary>BG-X-4 Tax included in the net price, with the net price including VAT (BT-X-619).</summary>
     public ExtendedTax? NetPriceIncludedTax { get; set; }
+
+    /// <summary>BT-X-621 Item gross price including VAT. Written with <see cref="InvoiceLine.GrossPrice"/>.</summary>
+    public decimal? GrossPriceIncludingTax { get; set; }
+
+    /// <summary>
+    /// Gross prices beside the applied one (<see cref="InvoiceLine.GrossPrice"/>), for example the old and the new price of
+    /// a price change. At most two, each with a type code (BT-X-617).
+    /// </summary>
+    public List<TypedPrice> OtherGrossPrices { get; } = new();
+
+    /// <summary>
+    /// Net prices beside the applied one (<see cref="InvoiceLine.NetPrice"/>). At most two, each with a type code (BT-X-618).
+    /// </summary>
+    public List<TypedPrice> OtherNetPrices { get; } = new();
+
+    /// <summary>BT-X-623 Effective net price, calculated from the line amount. For information.</summary>
+    public decimal? EffectiveNetPrice { get; set; }
+
+    /// <summary>BT-X-624 Base quantity of the effective net price.</summary>
+    public decimal? EffectiveNetPriceBaseQuantity { get; set; }
+
+    /// <summary>BT-X-624-1 Unit of that base quantity. Defaults to the unit of the line, which it has to equal.</summary>
+    public string? EffectiveNetPriceBaseQuantityUnitCode { get; set; }
 
     /// <summary>BG-X-90 Seller of this line.</summary>
     public ExtendedParty? ItemSeller { get; set; }
@@ -483,8 +518,43 @@ public sealed class InvoiceLineExtension
     /// <summary>BT-X-332 Type code of the preceding invoice.</summary>
     public string? PrecedingInvoiceTypeCode { get; set; }
 
+    /// <summary>BG-X-48 Further preceding invoice lines, after <see cref="PrecedingInvoice"/>.</summary>
+    public List<LinePrecedingInvoice> FurtherPrecedingInvoices { get; } = new();
+
     /// <summary>BT-X-99 Type code of the line accounting reference.</summary>
     public string? AccountingTypeCode { get; set; }
+}
+
+/// <summary>BG-X-48 A preceding invoice of a line.</summary>
+public sealed class LinePrecedingInvoice
+{
+    /// <summary>Number, line and date of the preceding invoice.</summary>
+    public LineDocumentReference Reference { get; set; } = new();
+
+    /// <summary>Type code of the preceding invoice.</summary>
+    public string? TypeCode { get; set; }
+}
+
+/// <summary>A gross or net price that is stated beside the applied price of a line.</summary>
+public sealed class TypedPrice
+{
+    /// <summary>BT-X-617, BT-X-618 Price type: AAL (old price) or AAK (new price). Mandatory.</summary>
+    public string TypeCode { get; set; } = "";
+
+    /// <summary>The price without VAT. May be negative.</summary>
+    public decimal Amount { get; set; }
+
+    /// <summary>Price base quantity.</summary>
+    public decimal? BaseQuantity { get; set; }
+
+    /// <summary>Unit of the base quantity. Defaults to the unit of the line.</summary>
+    public string? BaseQuantityUnitCode { get; set; }
+
+    /// <summary>Included tax and the price including VAT. On a gross price only the price including VAT is written.</summary>
+    public ExtendedTax? IncludedTax { get; set; }
+
+    /// <summary>Allowances and charges on a gross price. Not written on a net price.</summary>
+    public List<AllowanceCharge> AllowancesAndCharges { get; } = new();
 }
 
 /// <summary>A reference from a line to a document, a line in it and its date.</summary>

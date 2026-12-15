@@ -75,9 +75,9 @@ public static class InvoiceValidator
                 || _inv.Notes.Any(n => Has(n.ContentCode)) || _inv.PrecedingInvoices.Any(p => Has(p.TypeCode))
                 || _inv.SupportingDocuments.Any(d => d.IssueDate.HasValue)
                 || Has(_inv.PaymentInstructions?.DirectDebit?.DebitedAccountName) || Has(_inv.PaymentInstructions?.DirectDebit?.DebitedServiceProviderIdentifier)
-                || _inv.Lines.Any(l => l.Extended is not null || l.Item.Attributes.Any(a => Has(a.TypeCode) || a.ValueMeasure.HasValue) || l.Item.Classifications.Any(c => Has(c.ClassName))
-                    || l.AllowancesAndCharges.Any(a => a.SequenceNumber.HasValue || a.BaseQuantity.HasValue || Has(a.ReasonCodeListId)))
-                || _inv.AllowancesAndCharges.Any(a => a.SequenceNumber.HasValue || a.BaseQuantity.HasValue || Has(a.ReasonCodeListId) || Has(a.ExemptionReason) || Has(a.ExemptionReasonCode));
+                || _inv.Lines.Any(l => l.Extended is not null || l.Item.Attributes.Any(a => Has(a.TypeCode) || Has(a.TypeCodeListId) || a.ValueMeasure.HasValue) || l.Item.Classifications.Any(c => Has(c.ClassName))
+                    || l.AllowancesAndCharges.Any(a => a.AmountIncludingTax.HasValue || a.SequenceNumber.HasValue || a.BaseQuantity.HasValue || Has(a.ReasonCodeListId)))
+                || _inv.AllowancesAndCharges.Any(a => a.AmountIncludingTax.HasValue || a.SequenceNumber.HasValue || a.BaseQuantity.HasValue || Has(a.ReasonCodeListId) || Has(a.ExemptionReason) || Has(a.ExemptionReasonCode));
             if (set) Warn("PROFILE-NOT-WRITTEN", $"{_profile} has no element for the EXTENDED terms; they are not written.", "EXTENDED");
         }
 
@@ -120,13 +120,13 @@ public static class InvoiceValidator
         {
             if (!Has(_inv.Number)) Error("BR-02", "An invoice shall have an invoice number.", "BT-1");
             if (_inv.IssueDate == default) Error("BR-03", "An invoice shall have an issue date.", "BT-2");
-            if (!CodeList.IsInvoiceTypeCode(_inv.TypeCode.ToCode()))
+            if (!CodeList.IsInvoiceTypeCode(_inv.TypeCode.ToCode(), _profile))
                 Error("BR-CL-01", $"Invoice type code {_inv.TypeCode.ToCode()} is not in the UNTDID 1001 subset of EN 16931.", "BT-3");
-            if (!CodeList.IsCurrencyCode(_inv.Currency))
+            if (!CodeList.IsCurrencyCode(_inv.Currency, _profile))
                 Error("BR-CL-04", $"Invoice currency '{_inv.Currency}' is not an ISO 4217 code.", "BT-5");
             if (Has(_inv.TaxCurrency))
             {
-                if (!CodeList.IsCurrencyCode(_inv.TaxCurrency))
+                if (!CodeList.IsCurrencyCode(_inv.TaxCurrency, _profile))
                     Error("BR-CL-05", $"VAT accounting currency '{_inv.TaxCurrency}' is not an ISO 4217 code.", "BT-6");
                 if (_inv.VatTotalInTaxCurrency is null)
                     Error("BR-53", "When a VAT accounting currency is given, the total VAT in that currency shall be given.", "BT-111");
@@ -150,13 +150,13 @@ public static class InvoiceValidator
         private void Country(string rule, string? code, string bt, string who)
         {
             if (!Has(code)) Error(rule, $"The {who} postal address shall contain a country code.", bt);
-            else if (!CodeList.IsCountryCode(code)) Error("BR-CL-14", $"'{code}' is not an ISO 3166-1 alpha-2 country code.", bt);
+            else if (!CodeList.IsCountryCode(code, _profile)) Error("BR-CL-14", $"'{code}' is not an ISO 3166-1 alpha-2 country code.", bt);
         }
 
         private void VatPrefix(string vat, string bt)
         {
             string prefix = vat.Trim().Length >= 2 ? vat.Trim().Substring(0, 2) : vat;
-            if (prefix != "EL" && !CodeList.IsCountryCode(prefix))
+            if (prefix != "EL" && !CodeList.IsCountryCode(prefix, _profile))
                 Error("BR-CO-09", $"VAT identifier '{vat}' shall start with an ISO 3166-1 alpha-2 country prefix (EL for Greece).", bt);
         }
 
@@ -194,14 +194,14 @@ public static class InvoiceValidator
 
         private void Schemes(Party p, string idTerm, string legalTerm, string addressTerm, string addressRule)
         {
-            foreach (var id in p.Identifiers.Where(i => Has(i.Scheme) && !CodeList.IsIdentifierScheme(i.Scheme)))
+            foreach (var id in p.Identifiers.Where(i => Has(i.Scheme) && !CodeList.IsIdentifierScheme(i.Scheme, _profile)))
                 Error("BR-CL-10", $"Identifier scheme '{id.Scheme}' is not an ISO 6523 ICD code.", idTerm);
-            if (p.LegalRegistrationIdentifier is { } lr && Has(lr.Scheme) && !CodeList.IsRegistrationIdentifierScheme(lr.Scheme))
+            if (p.LegalRegistrationIdentifier is { } lr && Has(lr.Scheme) && !CodeList.IsRegistrationIdentifierScheme(lr.Scheme, _profile))
                 Error("BR-CL-11", $"Registration identifier scheme '{lr.Scheme}' is not an ISO 6523 ICD code.", legalTerm);
             if (p.ElectronicAddress is { } ea && Has(ea.Value))
             {
                 if (!Has(ea.Scheme)) Error(addressRule, "An electronic address shall have a scheme identifier.", addressTerm);
-                else if (!CodeList.IsElectronicAddressScheme(ea.Scheme))
+                else if (!CodeList.IsElectronicAddressScheme(ea.Scheme, _profile))
                     Error("BR-CL-25", $"Electronic address scheme '{ea.Scheme}' is not in the CEF EAS list.", addressTerm);
             }
         }
@@ -223,12 +223,12 @@ public static class InvoiceValidator
                 string where = $"line {(Has(l.Id) ? l.Id : (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture))}";
                 if (Has(l.Id) && !ids.Add(l.Id)) Error("BR-21", $"Invoice line identifier '{l.Id}' is used twice.", "BT-126");
                 if (!Has(l.UnitCode)) Error("BR-23", $"{where}: the invoiced quantity shall have a unit of measure.", "BT-130");
-                else if (!CodeList.IsUnitCode(l.UnitCode)) Error("BR-CL-23", $"{where}: '{l.UnitCode}' is not a UN/ECE Rec 20 unit code.", "BT-130");
-                if (Has(l.PriceBaseQuantityUnitCode) && !CodeList.IsUnitCode(l.PriceBaseQuantityUnitCode))
+                else if (!CodeList.IsUnitCode(l.UnitCode, _profile)) Error("BR-CL-23", $"{where}: '{l.UnitCode}' is not a UN/ECE Rec 20 unit code.", "BT-130");
+                if (Has(l.PriceBaseQuantityUnitCode) && !CodeList.IsUnitCode(l.PriceBaseQuantityUnitCode, _profile))
                     Error("BR-CL-23", $"{where}: '{l.PriceBaseQuantityUnitCode}' is not a UN/ECE Rec 20 unit code.", "BT-150");
                 if (!Has(l.Item.Name)) Error("BR-25", $"{where}: each invoice line shall contain the item name.", "BT-153");
-                if (l.NetPrice < 0m) Error("BR-27", $"{where}: the item net price shall not be negative. Put the sign on the quantity instead.", "BT-146");
-                if (l.GrossPrice is < 0m) Error("BR-28", $"{where}: the item gross price shall not be negative.", "BT-148");
+                if (l.NetPrice < 0m && _profile != InvoiceProfile.FacturXExtended) Error("BR-27", $"{where}: the item net price shall not be negative. Put the sign on the quantity instead.", "BT-146");
+                if (l.GrossPrice is < 0m && _profile != InvoiceProfile.FacturXExtended) Error("BR-28", $"{where}: the item gross price shall not be negative.", "BT-148");
                 if (l.PriceBaseQuantity is <= 0m) Error("HIVE-01", $"{where}: the price base quantity shall be positive.", "BT-149");
                 PeriodOrder("BR-30", l.Period, $"{where}: the line period end date", "BT-135");
                 if (l.Item.StandardIdentifier is { } sid && Has(sid.Value) && !Has(sid.Scheme))
@@ -236,10 +236,10 @@ public static class InvoiceValidator
                 foreach (var cl in l.Item.Classifications)
                 {
                     if (!Has(cl.Scheme)) Error("BR-65", $"{where}: an item classification shall have a scheme identifier.", "BT-158-1");
-                    else if (!CodeList.IsItemClassificationScheme(cl.Scheme))
+                    else if (!CodeList.IsItemClassificationScheme(cl.Scheme, _profile))
                         Error("BR-CL-13", $"{where}: '{cl.Scheme}' is not a UNTDID 7143 classification scheme.", "BT-158-1");
                 }
-                if (Has(l.Item.OriginCountryCode) && !CodeList.IsCountryCode(l.Item.OriginCountryCode))
+                if (Has(l.Item.OriginCountryCode) && !CodeList.IsCountryCode(l.Item.OriginCountryCode, _profile))
                     Error("BR-CL-15", $"{where}: '{l.Item.OriginCountryCode}' is not an ISO 3166-1 alpha-2 country code.", "BT-159");
                 foreach (var a in l.Item.Attributes)
                     if (!Has(a.Name) || (!Has(a.Value) && !(_profile == InvoiceProfile.FacturXExtended && a.ValueMeasure.HasValue))) Error("BR-54", $"{where}: each item attribute shall have a name and a value.", "BG-32");
@@ -289,7 +289,9 @@ public static class InvoiceValidator
                     Error("BR-O-05", $"{where}: a line with category O shall not contain a VAT rate.", "BT-152");
                     break;
                 case VatCategory.CanaryIslands or VatCategory.CeutaMelilla when l.VatRate is null or < 0m:
-                    Error(l.VatCategory == VatCategory.CanaryIslands ? "BR-AF-05" : "BR-AG-05",
+                    // Factur-X 1.10 renamed the rules of both taxes, the KoSIT artefact still has the old ids.
+                    bool renamed = _profile is not (InvoiceProfile.XRechnung or InvoiceProfile.PeppolBis3);
+                    Error(l.VatCategory == VatCategory.CanaryIslands ? (renamed ? "BR-IG-05" : "BR-AF-05") : (renamed ? "BR-IP-05" : "BR-AG-05"),
                         $"{where}: a line with category {l.VatCategory.ToCode()} shall have a VAT rate of 0 or more.", "BT-152");
                     break;
             }
@@ -318,9 +320,9 @@ public static class InvoiceValidator
         private void ReasonCode(AllowanceCharge ac, string bt)
         {
             if (!Has(ac.ReasonCode)) return;
-            if (ac.IsCharge && !CodeList.IsChargeReasonCode(ac.ReasonCode))
+            if (ac.IsCharge && !CodeList.IsChargeReasonCode(ac.ReasonCode, _profile))
                 Error("BR-CL-20", $"'{ac.ReasonCode}' is not a UNTDID 7161 charge reason code.", bt);
-            if (!ac.IsCharge && !CodeList.IsAllowanceReasonCode(ac.ReasonCode))
+            if (!ac.IsCharge && !CodeList.IsAllowanceReasonCode(ac.ReasonCode, _profile))
                 Error("BR-CL-19", $"'{ac.ReasonCode}' is not a UNTDID 5189 allowance reason code.", bt);
         }
 
@@ -336,7 +338,7 @@ public static class InvoiceValidator
             var p = _inv.PaymentInstructions;
             if (p is null) return;
             if (!Has(p.MeansCode)) Error("BR-49", "Payment instructions shall have a payment means type code.", "BT-81");
-            else if (!CodeList.IsPaymentMeansCode(p.MeansCode))
+            else if (!CodeList.IsPaymentMeansCode(p.MeansCode, _profile))
                 Error("BR-CL-16", $"'{p.MeansCode}' is not a UNTDID 4461 payment means code.", "BT-81");
 
             if (p.MeansCode is PaymentMeansCode.CreditTransfer or PaymentMeansCode.SepaCreditTransfer
@@ -379,7 +381,7 @@ public static class InvoiceValidator
                 var e = _inv.VatExemptions.FirstOrDefault(x => x.Category == category);
                 if (e is null || (!Has(e.Reason) && !Has(e.ReasonCode)))
                     Error(rule, $"The VAT breakdown for category {category.ToCode()} shall have an exemption reason or reason code.", "BT-120, BT-121");
-                else if (Has(e.ReasonCode) && !CodeList.IsVatExemptionReasonCode(e.ReasonCode))
+                else if (Has(e.ReasonCode) && !CodeList.IsVatExemptionReasonCode(e.ReasonCode, _profile))
                     Error("BR-CL-22", $"'{e.ReasonCode}' is not a VATEX code.", "BT-121");
             }
 
@@ -434,14 +436,14 @@ public static class InvoiceValidator
             foreach (var d in _inv.SupportingDocuments)
             {
                 if (!Has(d.Reference)) Error("BR-52", "Each additional supporting document shall have a reference.", "BT-122");
-                if (d.Content is not null && Has(d.MimeCode) && !CodeList.IsMimeCode(d.MimeCode))
+                if (d.Content is not null && Has(d.MimeCode) && !CodeList.IsMimeCode(d.MimeCode, _profile))
                     Error("BR-CL-24", $"'{d.MimeCode}' is not a permitted attachment MIME code.", "BT-125-1");
             }
             foreach (var p in _inv.PrecedingInvoices)
                 if (!Has(p.Number)) Error("BR-55", "Each preceding invoice reference shall contain the preceding invoice number.", "BT-25");
-            foreach (var n in _inv.Notes.Where(n => Has(n.SubjectCode) && !CodeList.IsTextSubjectCode(n.SubjectCode)))
+            foreach (var n in _inv.Notes.Where(n => Has(n.SubjectCode) && !CodeList.IsTextSubjectCode(n.SubjectCode, _profile)))
                 Error("BR-CL-08", $"'{n.SubjectCode}' is not a UNTDID 4451 subject code.", "BT-21");
-            if (Has(_inv.TaxPointDateCode) && !CodeList.IsVatDateCode(_inv.TaxPointDateCode))
+            if (Has(_inv.TaxPointDateCode) && !CodeList.IsVatDateCode(_inv.TaxPointDateCode, _profile))
                 Error("BR-CL-06", $"'{_inv.TaxPointDateCode}' is not a VAT point date code.", "BT-8");
             if (_inv.TaxPointDate is not null && Has(_inv.TaxPointDateCode))
                 Error("BR-CO-03", "The VAT point date and the VAT point date code are mutually exclusive.", "BT-7, BT-8");

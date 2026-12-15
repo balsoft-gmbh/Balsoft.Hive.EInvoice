@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
@@ -124,6 +125,8 @@ public static class CiiReader
             };
         }
         x.WriteVatBasisDetails = s.Elements(Ram + "ApplicableTradeTax").Any(t => t.Element(Ram + "LineTotalBasisAmount") is not null);
+        foreach (var t in s.Elements(Ram + "ApplicableTradeTax").Where(t => t.Element(Ram + "GrandTotalAmount") is not null))
+            x.VatBasesIncludingTax.Add(ExtendedTaxOf(t));
         x.InvoicingPeriodDescription = s.Element(Ram + "BillingSpecifiedPeriod")?.Element(Ram + "Description").Value();
         foreach (var charge in s.Elements(Ram + "SpecifiedLogisticsServiceCharge"))
         {
@@ -171,6 +174,7 @@ public static class CiiReader
         Rate = tax.Element(Ram + "RateApplicablePercent").Decimal(),
         ExemptionReason = tax.Element(Ram + "ExemptionReason").Value(),
         ExemptionReasonCode = tax.Element(Ram + "ExemptionReasonCode").Value(),
+        AmountIncludingTax = tax.Element(Ram + "GrandTotalAmount").Decimal(),
     };
 
     private static PaymentAdjustment? PaymentAdjustmentOf(XElement? e, string amountElement)
@@ -248,7 +252,7 @@ public static class CiiReader
         line.Item.Name = product?.Element(Ram + "Name").Value() ?? "";
         line.Item.Description = product?.Element(Ram + "Description").Value();
         foreach (var c in product?.Elements(Ram + "ApplicableProductCharacteristic") ?? Enumerable.Empty<XElement>())
-            line.Item.Attributes.Add(new ItemAttribute { TypeCode = c.Element(Ram + "TypeCode").Value(), ValueMeasure = c.Element(Ram + "ValueMeasure").Decimal(), ValueMeasureUnitCode = c.Element(Ram + "ValueMeasure").Attr("unitCode"), Name = c.Element(Ram + "Description").Value() ?? "", Value = c.Element(Ram + "Value").Value() ?? "" });
+            line.Item.Attributes.Add(new ItemAttribute { TypeCode = c.Element(Ram + "TypeCode").Value(), TypeCodeListId = c.Element(Ram + "TypeCode").Attr("listID"), ValueMeasure = c.Element(Ram + "ValueMeasure").Decimal(), ValueMeasureUnitCode = c.Element(Ram + "ValueMeasure").Attr("unitCode"), Name = c.Element(Ram + "Description").Value() ?? "", Value = c.Element(Ram + "Value").Value() ?? "" });
         foreach (var c in product?.Elements(Ram + "DesignatedProductClassification") ?? Enumerable.Empty<XElement>())
         {
             var code = c.Element(Ram + "ClassCode");
@@ -258,13 +262,13 @@ public static class CiiReader
 
         var agreement = item.Element(Ram + "SpecifiedLineTradeAgreement");
         line.OrderLineReference = agreement?.Element(Ram + "BuyerOrderReferencedDocument")?.Element(Ram + "LineID").Value();
-        var gross = agreement?.Element(Ram + "GrossPriceProductTradePrice");
+        var gross = AppliedPrice(agreement, "GrossPriceProductTradePrice");
         if (gross is not null)
         {
             line.GrossPrice = gross.Element(Ram + "ChargeAmount").Decimal();
             line.PriceDiscount = gross.Element(Ram + "AppliedTradeAllowanceCharge")?.Element(Ram + "ActualAmount").Decimal();
         }
-        var net = agreement?.Element(Ram + "NetPriceProductTradePrice");
+        var net = AppliedPrice(agreement, "NetPriceProductTradePrice");
         line.NetPrice = net?.Element(Ram + "ChargeAmount").Decimal() ?? 0m;
         var basis = net?.Element(Ram + "BasisQuantity") ?? gross?.Element(Ram + "BasisQuantity");
         if (basis is not null)
@@ -316,12 +320,15 @@ public static class CiiReader
         var product = item.Element(Ram + "SpecifiedTradeProduct");
         var agreement = item.Element(Ram + "SpecifiedLineTradeAgreement");
         var order = agreement?.Element(Ram + "BuyerOrderReferencedDocument");
-        var net = agreement?.Element(Ram + "NetPriceProductTradePrice");
+        var net = AppliedPrice(agreement, "NetPriceProductTradePrice");
+        var gross = AppliedPrice(agreement, "GrossPriceProductTradePrice");
+        var effective = agreement?.Element(Ram + "EffectiveNetProductTradePrice");
         var delivery = item.Element(Ram + "SpecifiedLineTradeDelivery");
         var settlement = item.Element(Ram + "SpecifiedLineTradeSettlement");
         var tax = settlement?.Element(Ram + "ApplicableTradeTax");
         var sum = settlement?.Element(Ram + "SpecifiedTradeSettlementLineMonetarySummation");
-        var preceding = settlement?.Element(Ram + "InvoiceReferencedDocument");
+        var precedingLines = settlement?.Elements(Ram + "InvoiceReferencedDocument").ToList() ?? new();
+        var preceding = precedingLines.FirstOrDefault();
         var vatTotals = sum?.Elements(Ram + "TaxTotalAmount").ToList() ?? new();
         var x = new InvoiceLineExtension
         {
@@ -343,6 +350,10 @@ public static class CiiReader
             Quotation = LineReference(agreement?.Element(Ram + "QuotationReferencedDocument")),
             Contract = LineReference(agreement?.Element(Ram + "ContractReferencedDocument")),
             NetPriceIncludedTax = net?.Element(Ram + "IncludedTradeTax") is { } included ? ExtendedTaxOf(included) : null,
+            GrossPriceIncludingTax = gross?.Element(Ram + "IncludedTradeTax")?.Element(Ram + "GrandTotalAmount").Decimal(),
+            EffectiveNetPrice = effective?.Element(Ram + "ChargeAmount").Decimal(),
+            EffectiveNetPriceBaseQuantity = effective?.Element(Ram + "BasisQuantity").Decimal(),
+            EffectiveNetPriceBaseQuantityUnitCode = effective?.Element(Ram + "BasisQuantity").Attr("unitCode"),
             ItemSeller = ExtendedPartyOf(agreement?.Element(Ram + "ItemSellerTradeParty")),
             ChargeFreeQuantity = delivery?.Element(Ram + "ChargeFreeQuantity").Decimal(),
             ChargeFreeQuantityUnitCode = delivery?.Element(Ram + "ChargeFreeQuantity").Attr("unitCode"),
@@ -409,13 +420,40 @@ public static class CiiReader
                 Date = ReferenceDate(r),
             });
         }
-        foreach (var ac in agreement?.Element(Ram + "GrossPriceProductTradePrice")?.Elements(Ram + "AppliedTradeAllowanceCharge") ?? Enumerable.Empty<XElement>())
+        foreach (var ac in gross?.Elements(Ram + "AppliedTradeAllowanceCharge") ?? Enumerable.Empty<XElement>())
             if (ac.Element(Ram + "CalculationPercent") is not null || ac.Element(Ram + "BasisAmount") is not null || ac.Element(Ram + "Reason") is not null || ac.Element(Ram + "ReasonCode") is not null
+                || ac.Element(Ram + "CategoryTradeTax") is not null
                 || Truthy(ac.Element(Ram + "ChargeIndicator")?.Element(Udt + "Indicator").Value()))
                 x.GrossPriceAllowancesAndCharges.Add(AllowanceCharge(ac));
         foreach (var r in agreement?.Elements(Ram + "UltimateCustomerOrderReferencedDocument") ?? Enumerable.Empty<XElement>())
             x.UltimateCustomerOrders.Add(LineReference(r)!);
+        x.OtherGrossPrices.AddRange(TypedPrices(agreement, "GrossPriceProductTradePrice"));
+        x.OtherNetPrices.AddRange(TypedPrices(agreement, "NetPriceProductTradePrice"));
+        foreach (var r in precedingLines.Skip(1))
+            x.FurtherPrecedingInvoices.Add(new LinePrecedingInvoice { Reference = LineReference(r)!, TypeCode = r.Element(Ram + "TypeCode").Value() });
         return x;
+    }
+
+    /// <summary>The price without a type code; EXTENDED can list old and new prices around it (BR-FXEXT-13, BR-FXEXT-14).</summary>
+    private static XElement? AppliedPrice(XElement? agreement, string element)
+        => agreement?.Elements(Ram + element).FirstOrDefault(p => p.Element(Ram + "TypeCode") is null);
+
+    private static IEnumerable<TypedPrice> TypedPrices(XElement? agreement, string element)
+    {
+        foreach (var e in agreement?.Elements(Ram + element) ?? Enumerable.Empty<XElement>())
+        {
+            if (e.Element(Ram + "TypeCode") is not { } type) continue;
+            var price = new TypedPrice
+            {
+                TypeCode = type.Value() ?? "",
+                Amount = e.Element(Ram + "ChargeAmount").Decimal() ?? 0m,
+                BaseQuantity = e.Element(Ram + "BasisQuantity").Decimal(),
+                BaseQuantityUnitCode = e.Element(Ram + "BasisQuantity").Attr("unitCode"),
+                IncludedTax = e.Element(Ram + "IncludedTradeTax") is { } tax ? ExtendedTaxOf(tax) : null,
+            };
+            price.AllowancesAndCharges.AddRange(e.Elements(Ram + "AppliedTradeAllowanceCharge").Select(AllowanceCharge));
+            yield return price;
+        }
     }
 
     private static Period? Period(XElement? e)
@@ -443,6 +481,7 @@ public static class CiiReader
             BaseQuantityUnitCode = e.Element(Ram + "BasisQuantity").Attr("unitCode"),
             ExemptionReason = tax?.Element(Ram + "ExemptionReason").Value(),
             ExemptionReasonCode = tax?.Element(Ram + "ExemptionReasonCode").Value(),
+            AmountIncludingTax = tax?.Element(Ram + "GrandTotalAmount").Decimal(),
         };
     }
 

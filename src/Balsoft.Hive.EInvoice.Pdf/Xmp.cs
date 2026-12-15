@@ -19,8 +19,9 @@ internal static class Xmp
         string E(string? s) => SecurityElement.Escape(s ?? "") ?? "";
         string Date(DateTime d) => d.ToString("yyyy-MM-ddTHH:mm:sszzz", CultureInfo.InvariantCulture);
 
-        // fx:Version is a value of the HybridDocumentVersion code list (1.0, 1p0, 2p0, 2p1, 2p2; Factur-X 1.09.2
-        // BR-HYBRID-09, Fatal) and SHOULD be 1.0 (BR-HYBRID-10), also for the XRECHNUNG level: there is no 3.x value.
+        // fx:Version is a value of the HybridDocumentVersion code list (1.0, 1p0, 2p0, 2p1, 2p2; Factur-X 1.10
+        // BR-HYBRID-09, Fatal) and SHOULD be 1.0 (BR-HYBRID-10). For the XRECHNUNG level the text of 1.10 (6.6.1, 7.7) asks for
+        // 3.0, but its code list has no such value, so 3.0 would break the fatal rule; 1.0 stays until the list has it.
         const string version = "1.0";
 
         var sb = new StringBuilder();

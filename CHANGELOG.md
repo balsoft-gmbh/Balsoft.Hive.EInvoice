@@ -6,6 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-15
+
+ZUGFeRD 2.6 / Factur-X 1.10 (published 2026-12-08, valid from 2027-01-04). XRechnung 3.0.2 and Peppol are unchanged.
+
+### Added
+- EXTENDED: old and new prices beside the applied price (`OtherGrossPrices`, `OtherNetPrices`, BT-X-617, BT-X-618), the
+  effective net price (BT-X-623, BT-X-624), amounts including VAT on prices, allowances, charges, logistics charges and the
+  VAT breakdown (BT-X-619 to BT-X-622, BT-X-625 to BT-X-630), several preceding invoices per line, and the code list of an
+  item attribute type (BT-X-11-1). Written and read.
+- `CodeList` lookups that take an `InvoiceProfile`.
+
+### Changed
+- The Factur-X profiles and EN 16931 are checked against the Factur-X 1.10 code lists, XRechnung and Peppol against the
+  KoSIT lists as before. New in 1.10 are EAS 9960, ICD 0249 to 0251, currency STN, country SS and 18 VATEX-ES codes; gone
+  are EAS 0219 and 0220, currency STD and country AN.
+- EXTENDED accepts negative net and gross prices, and JSON and XML attachments.
+- BR-AF-05 and BR-AG-05 are reported as BR-IG-05 and BR-IP-05 for the Factur-X profiles, as 1.10 names them.
+- Validated with Mustang 2.27.0.
+
+### Fixed
+- The reader takes the price without a type code as the applied price. An EXTENDED invoice that lists an old or new price
+  first was read with that price.
+
 ## [1.2.3] - 2026-12-06
 
 ### Added

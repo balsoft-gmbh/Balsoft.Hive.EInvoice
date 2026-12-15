@@ -445,7 +445,7 @@ public static class Samples
         inv.Extended.InvoicingPeriodDescription = "August 2026";
         inv.Extended.BuyerAccountingTypeCode = "1";
         var logistics = new LogisticsCharge { Description = "Fracht", Amount = 12m };
-        logistics.Taxes.Add(new ExtendedTax { Category = VatCategory.StandardRate, Rate = 19m });
+        logistics.Taxes.Add(new ExtendedTax { Category = VatCategory.StandardRate, Rate = 19m, AmountIncludingTax = 14.28m });
         inv.Extended.LogisticsCharges.Add(logistics);
         logistics = new LogisticsCharge { Description = "Zollabwicklung", Amount = 5m };
         logistics.Taxes.Add(new ExtendedTax { Category = VatCategory.Exempt, Rate = 0m, ExemptionReason = "Steuerfrei", ExemptionReasonCode = "VATEX-EU-G" });
@@ -467,8 +467,11 @@ public static class Samples
         inv.AddLine(new InvoiceLine("Steuerfreie Leistung", 1m, UnitCode.Piece, 40m, 0m, VatCategory.Exempt));
         AddExtendedLines(inv, Party);
         inv.VatExemptions.Add(new VatExemption { Category = VatCategory.Exempt, Reason = "Steuerfrei", ReasonCode = "VATEX-EU-G" });
-        inv.AllowancesAndCharges.Add(new AllowanceCharge { IsCharge = false, Amount = 5m, Reason = "Treuerabatt", ReasonCode = "95", VatCategory = VatCategory.StandardRate, VatRate = 19m, SequenceNumber = 1m, BaseQuantity = 1m, BaseQuantityUnitCode = "C62" });
-        inv.AllowancesAndCharges.Add(new AllowanceCharge { IsCharge = true, Amount = 2m, Reason = "Fracht", ReasonCode = "FC", ReasonCodeListId = "UNTDID7161", VatCategory = VatCategory.Exempt, VatRate = 0m, SequenceNumber = 2m, BaseQuantity = 1m, BaseQuantityUnitCode = "C62", ExemptionReason = "Steuerfrei", ExemptionReasonCode = "VATEX-EU-G" });
+        inv.AllowancesAndCharges.Add(new AllowanceCharge { IsCharge = false, Amount = 5m, AmountIncludingTax = 5.95m, Reason = "Treuerabatt", ReasonCode = "95", VatCategory = VatCategory.StandardRate, VatRate = 19m, SequenceNumber = 1m, BaseQuantity = 1m, BaseQuantityUnitCode = "C62" });
+        inv.AllowancesAndCharges.Add(new AllowanceCharge { IsCharge = true, Amount = 2m, AmountIncludingTax = 2m, Reason = "Fracht", ReasonCode = "FC", ReasonCodeListId = "UNTDID7161", VatCategory = VatCategory.Exempt, VatRate = 0m, SequenceNumber = 2m, BaseQuantity = 1m, BaseQuantityUnitCode = "C62", ExemptionReason = "Steuerfrei", ExemptionReasonCode = "VATEX-EU-G" });
+        // BT-X-629 is the taxable amount plus the VAT of each breakdown (BR-FXEXT-22).
+        foreach (var b in InvoiceCalculator.Calculate(inv, InvoiceProfile.FacturXExtended).VatBreakdown)
+            inv.Extended.VatBasesIncludingTax.Add(new ExtendedTax { Category = b.Category, Rate = b.Rate, AmountIncludingTax = b.TaxableAmount + b.TaxAmount });
         return inv;
     }
 
@@ -486,7 +489,7 @@ public static class Samples
             BuyerAccountingReference = "KST-1",
             GrossPrice = 55m,
         });
-        detail.Item.Attributes.Add(new ItemAttribute { Name = "Gewicht", Value = "2 kg", TypeCode = "AAA", ValueMeasure = 2m, ValueMeasureUnitCode = "KGM" });
+        detail.Item.Attributes.Add(new ItemAttribute { Name = "Gewicht", Value = "2 kg", TypeCode = "AAA", TypeCodeListId = "6313", ValueMeasure = 2m, ValueMeasureUnitCode = "KGM" });
         detail.Item.Classifications.Add(new ItemClassification { Code = "72267000", Scheme = "STI", ClassName = "Wartung" });
         var lx = new InvoiceLineExtension
         {
@@ -547,9 +550,24 @@ public static class Samples
         lx.SupportingDocuments.Add(new LineSupportingDocument { Number = "DOK-2", TypeCode = "916", Content = System.Text.Encoding.UTF8.GetBytes("a"), MimeCode = "text/csv", FileName = "a.csv" });
         lx.GrossPriceAllowancesAndCharges.Add(new AllowanceCharge { IsCharge = false, Percentage = 10m, BaseAmount = 60m, Amount = 6m, ReasonCode = "95", Reason = "Rabatt" });
         lx.GrossPriceAllowancesAndCharges.Add(new AllowanceCharge { IsCharge = true, Percentage = 2m, BaseAmount = 50m, Amount = 1m, ReasonCode = "FC", ReasonCodeListId = "UNTDID7161", Reason = "Zuschlag" });
+        lx.GrossPriceAllowancesAndCharges[0].AmountIncludingTax = 7.14m;
+        lx.GrossPriceAllowancesAndCharges[1].AmountIncludingTax = 1.19m;
+        lx.GrossPriceIncludingTax = 65.45m;
+        lx.NetPriceIncludedTax = new ExtendedTax { CalculatedAmount = 9.5m, Category = VatCategory.StandardRate, Rate = 19m, AmountIncludingTax = 59.5m };
+        foreach (var (type, gross, net) in new[] { ("AAL", 60m, 45m), ("AAK", 115m, 95m) })
+        {
+            var otherGross = new TypedPrice { TypeCode = type, Amount = gross, BaseQuantity = 1m, BaseQuantityUnitCode = UnitCode.Piece, IncludedTax = new ExtendedTax { AmountIncludingTax = gross * 1.19m } };
+            otherGross.AllowancesAndCharges.Add(new AllowanceCharge { Amount = gross - net, Reason = "Rabatt", ReasonCode = "95", AmountIncludingTax = (gross - net) * 1.19m });
+            lx.OtherGrossPrices.Add(otherGross);
+            lx.OtherNetPrices.Add(new TypedPrice { TypeCode = type, Amount = net, BaseQuantity = 1m, BaseQuantityUnitCode = UnitCode.Piece, IncludedTax = new ExtendedTax { Rate = 19m, AmountIncludingTax = net * 1.19m } });
+        }
+        lx.EffectiveNetPrice = 50m;
+        lx.EffectiveNetPriceBaseQuantity = 1m;
+        lx.EffectiveNetPriceBaseQuantityUnitCode = UnitCode.Piece;
+        lx.FurtherPrecedingInvoices.Add(new LinePrecedingInvoice { Reference = new LineDocumentReference { Number = "RE-2026-0000", LineId = "2", Date = Issue.AddDays(-60) }, TypeCode = "380" });
         lx.UltimateCustomerOrders.Add(new LineDocumentReference { Number = "EK-1", LineId = "1", Date = Issue.AddDays(-50) });
         detail.Extended = lx;
-        detail.AllowancesAndCharges.Add(new AllowanceCharge { IsCharge = true, Amount = 0m, Reason = "Abgabe", ReasonCode = "FC", ReasonCodeListId = "UNTDID7161" });
+        detail.AllowancesAndCharges.Add(new AllowanceCharge { IsCharge = true, Amount = 0m, AmountIncludingTax = 0m, Reason = "Abgabe", ReasonCode = "FC", ReasonCodeListId = "UNTDID7161" });
 
         var information = inv.AddLine(new InvoiceLine("Hinweiszeile", 1m, UnitCode.Piece, 25m, 19m) { Id = "G1-2", Note = "Info" });
         information.Extended = new InvoiceLineExtension

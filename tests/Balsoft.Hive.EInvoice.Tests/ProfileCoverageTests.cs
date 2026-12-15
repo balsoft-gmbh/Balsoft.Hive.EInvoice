@@ -171,7 +171,7 @@ public class ProfileCoverageTests
     [MemberData(nameof(FacturXSchemas))]
     public void EveryElementWrittenExistsInTheProfileSchema(InvoiceProfile profile, string folder)
     {
-        if (Tool("facturx", folder, $"FACTUR-X_{folder.Replace("-", "")}.xsd") is not { } main) { Assert.Skip("HIVE_VALIDATORS is not set; run eng/get-validators.sh."); return; }
+        if (Tool("facturx", folder, $"Factur-X_{folder.Replace("-", "")}.xsd") is not { } main) { Assert.Skip("HIVE_VALIDATORS is not set; run eng/get-validators.sh."); return; }
         var allowed = SchemaPaths(main);
         Assert.True(allowed.Count > 20, $"only {allowed.Count} paths read from {main}");
 
@@ -187,11 +187,11 @@ public class ProfileCoverageTests
 
     public static TheoryData<string, InvoiceProfile> OfficialLists() => new()
     {
-        { "Factur-X CII D22B MINIMUM", InvoiceProfile.FacturXMinimum },
-        { "Factur-X CII D22B BASIC WL", InvoiceProfile.FacturXBasicWL },
-        { "Factur-X CII D22B BASIC", InvoiceProfile.FacturXBasic },
-        { "Factur-X CII D22B EN16931", InvoiceProfile.EN16931 },
-        { "Factur-X CII D22B EXTENDED", InvoiceProfile.FacturXExtended },
+        { "Factur-X CII D25A-1 MINIMUM", InvoiceProfile.FacturXMinimum },
+        { "Factur-X CII D25A-1 BASIC WL", InvoiceProfile.FacturXBasicWL },
+        { "Factur-X CII D25A-1 BASIC", InvoiceProfile.FacturXBasic },
+        { "Factur-X CII D25A-1 EN16931", InvoiceProfile.EN16931 },
+        { "Factur-X CII D25A-1 EXTENDED", InvoiceProfile.FacturXExtended },
     };
 
     /// <summary>
@@ -203,7 +203,7 @@ public class ProfileCoverageTests
     public void WritingMatchesTheOfficialListOfTheProfile(string sheet, InvoiceProfile profile)
     {
         if (Environment.GetEnvironmentVariable("HIVE_FACTURX_PACKAGE") is not { Length: > 0 } package) { Assert.Skip("HIVE_FACTURX_PACKAGE is not set."); return; }
-        var official = OfficialPaths(Directory.GetFiles(package, "3. FACTUR-X*.xlsx", SearchOption.AllDirectories).Single(), sheet);
+        var official = OfficialPaths(Directory.GetFiles(package, "3.*FACTUR-X*.xlsx", SearchOption.AllDirectories).Single(), sheet);
         Assert.True(official.Count > 20, $"only {official.Count} rows read from {sheet}");
 
         var written = new HashSet<string>(StringComparer.Ordinal);

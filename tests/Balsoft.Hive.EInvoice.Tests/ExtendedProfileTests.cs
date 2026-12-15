@@ -23,6 +23,25 @@ public class ExtendedProfileTests
         Assert.Equal(System.Text.Encoding.UTF8.GetString(first), System.Text.Encoding.UTF8.GetString(CiiWriter.Write(read.Invoice, Extended)));
     }
 
+    [Fact]
+    public void TheAppliedPriceIsReadWhenOldAndNewPriceComeFirst()
+    {
+        var doc = Cii(Samples.ExtendedFull(), Extended);
+        var agreement = doc.Descendants(Ram + "SpecifiedLineTradeAgreement").Single(a => a.Elements(Ram + "NetPriceProductTradePrice").Count() == 3);
+        foreach (string name in new[] { "GrossPriceProductTradePrice", "NetPriceProductTradePrice" })
+        {
+            var applied = agreement.Elements(Ram + name).Single(p => p.Element(Ram + "TypeCode") is null);
+            var last = agreement.Elements(Ram + name).Last();
+            applied.Remove();
+            last.AddAfterSelf(applied);
+        }
+        var line = InvoiceReader.Read(System.Text.Encoding.UTF8.GetBytes(doc.ToString())).Invoice.Lines.Single(l => l.Id == "G1-1");
+        Assert.Equal(50m, line.NetPrice);
+        Assert.Equal(55m, line.GrossPrice);
+        Assert.Equal(new[] { "AAL", "AAK" }, line.Extended!.OtherNetPrices.Select(p => p.TypeCode));
+        Assert.Equal(new[] { 60m, 115m }, line.Extended.OtherGrossPrices.Select(p => p.Amount));
+    }
+
     public static TheoryData<InvoiceProfile> OtherProfiles() => new()
     {
         InvoiceProfile.XRechnung, InvoiceProfile.EN16931, InvoiceProfile.PeppolBis3,
@@ -50,15 +69,21 @@ public class ExtendedProfileTests
             foreach (var attribute in line.Item.Attributes)
             {
                 attribute.TypeCode = null;
+                attribute.TypeCodeListId = null;
                 attribute.ValueMeasure = null;
                 attribute.ValueMeasureUnitCode = null;
             }
             foreach (var classification in line.Item.Classifications) classification.ClassName = null;
-            foreach (var ac in line.AllowancesAndCharges) ac.ReasonCodeListId = null;
+            foreach (var ac in line.AllowancesAndCharges)
+            {
+                ac.ReasonCodeListId = null;
+                ac.AmountIncludingTax = null;
+            }
         }
         foreach (var ac in inv.AllowancesAndCharges)
         {
             ac.SequenceNumber = null;
+            ac.AmountIncludingTax = null;
             ac.BaseQuantity = null;
             ac.BaseQuantityUnitCode = null;
             ac.ReasonCodeListId = null;
