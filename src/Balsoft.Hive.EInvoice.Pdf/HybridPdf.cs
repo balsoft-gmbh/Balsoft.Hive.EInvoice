@@ -192,7 +192,7 @@ public static class HybridPdf
 
         // MINIMUM and BASIC WL are not a full invoice on their own: the PDF is the invoice and
         // the XML is data about it ("Data"); for every other profile the XML is an equivalent
-        // representation ("Alternative"). Factur-X 1.09 / ZUGFeRD 2.5, section 6.
+        // representation ("Alternative"). Factur-X 1.10 / ZUGFeRD 2.6, section 6.
         string relationship = profile is InvoiceProfile.FacturXMinimum or InvoiceProfile.FacturXBasicWL ? "/Data" : "/Alternative";
         var spec = new PdfDictionary(doc);
         spec.Elements["/Type"] = new PdfName("/Filespec");

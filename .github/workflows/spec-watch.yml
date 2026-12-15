@@ -12,7 +12,7 @@ permissions:
   issues: write
 
 env:
-  FACTURX_VERSION: '1.09.2'
+  FACTURX_VERSION: '1.10'
   XRECHNUNG_BUNDLE: 'xrechnung-3.0.2-bundle-2026-08-31'
 
 jobs:

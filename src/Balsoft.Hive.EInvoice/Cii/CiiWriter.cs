@@ -205,7 +205,7 @@ public static class CiiWriter
                 foreach (var a in item.Attributes)
                 {
                     Start("ApplicableProductCharacteristic");
-                    if (_extended) Text("TypeCode", a.TypeCode);
+                    if (_extended) Text("TypeCode", a.TypeCode, "listID", a.TypeCodeListId);
                     Text("Description", a.Name);
                     // BR-FXEXT-BR-54-2: a value or a measure, not both.
                     if (_extended && a.ValueMeasure is { } measure) Text("ValueMeasure", Quantity(measure), "unitCode", a.ValueMeasureUnitCode);
@@ -292,17 +292,7 @@ public static class CiiWriter
                 BaseQuantity(line);
                 if (lx is { GrossPriceAllowancesAndCharges.Count: > 0 })
                 {
-                    foreach (var ac in lx.GrossPriceAllowancesAndCharges)
-                    {
-                        Start("AppliedTradeAllowanceCharge");
-                        Indicator(ac.IsCharge);
-                        if (ac.Percentage is { } pricePercent) Text("CalculationPercent", Percent(pricePercent));
-                        if (ac.BaseAmount is { } priceBase) Text("BasisAmount", Price(priceBase));
-                        Text("ActualAmount", Price(ac.Amount ?? InvoiceCalculator.AmountOf(ac)));
-                        Text("ReasonCode", ac.ReasonCode, "listID", ac.ReasonCodeListId);
-                        Text("Reason", ac.Reason);
-                        End();
-                    }
+                    foreach (var ac in lx.GrossPriceAllowancesAndCharges) PriceAllowanceCharge(ac);
                 }
                 else
                 {
@@ -315,17 +305,43 @@ public static class CiiWriter
                         End();
                     }
                 }
+                AmountIncludingTax("IncludedTradeTax", lx?.GrossPriceIncludingTax, Price);
                 End();
             }
+            if (lx is not null)
+                foreach (var price in lx.OtherGrossPrices)
+                {
+                    Start("GrossPriceProductTradePrice");
+                    TypedPriceContent(price, line);
+                    foreach (var ac in price.AllowancesAndCharges) PriceAllowanceCharge(ac);
+                    AmountIncludingTax("IncludedTradeTax", price.IncludedTax?.AmountIncludingTax, Price);
+                    End();
+                }
             Start("NetPriceProductTradePrice");
             Text("ChargeAmount", Price(line.NetPrice));
             BaseQuantity(line);
-            if (lx?.NetPriceIncludedTax is { } includedTax) ExtendedTaxElement("IncludedTradeTax", includedTax);
+            if (lx?.NetPriceIncludedTax is { } includedTax) ExtendedTaxElement("IncludedTradeTax", includedTax, Price);
             End();
+            if (lx is not null)
+                foreach (var price in lx.OtherNetPrices)
+                {
+                    Start("NetPriceProductTradePrice");
+                    TypedPriceContent(price, line);
+                    if (price.IncludedTax is { } priceTax) ExtendedTaxElement("IncludedTradeTax", priceTax, Price);
+                    End();
+                }
             ExtendedPartyElement("ItemSellerTradeParty", lx?.ItemSeller, lineLevel: true);
             if (lx is not null)
                 foreach (var order in lx.UltimateCustomerOrders)
                     LineReference("UltimateCustomerOrderReferencedDocument", order);
+            if (lx?.EffectiveNetPrice is { } effective)
+            {
+                Start("EffectiveNetProductTradePrice");
+                Text("ChargeAmount", Price(effective));
+                if (lx.EffectiveNetPriceBaseQuantity is { } effectiveBase)
+                    Text("BasisQuantity", Quantity(effectiveBase), "unitCode", lx.EffectiveNetPriceBaseQuantityUnitCode ?? line.UnitCode);
+                End();
+            }
             End();
 
             Start("SpecifiedLineTradeDelivery");
@@ -373,15 +389,9 @@ public static class CiiWriter
                 if (lx.AllowanceChargeTotal is { } lineAc) Text("TotalAllowanceChargeAmount", Amount(lineAc));
             }
             End();
-            if (lx?.PrecedingInvoice is { } preceding)
-            {
-                Start("InvoiceReferencedDocument");
-                Text("IssuerAssignedID", preceding.Number);
-                Text("LineID", preceding.LineId);
-                Text("TypeCode", lx.PrecedingInvoiceTypeCode);
-                if (preceding.Date is { } precedingDate) FormattedDate(precedingDate);
-                End();
-            }
+            if (lx?.PrecedingInvoice is { } preceding) PrecedingInvoiceLine(preceding, lx.PrecedingInvoiceTypeCode);
+            if (lx is not null)
+                foreach (var further in lx.FurtherPrecedingInvoices) PrecedingInvoiceLine(further.Reference, further.TypeCode);
             if (_full && line.ObjectIdentifier is { } obj && !string.IsNullOrWhiteSpace(obj.Value))
             {
                 Start("AdditionalReferencedDocument");
@@ -433,6 +443,46 @@ public static class CiiWriter
                 Text("Name", terms.LocationName);
                 End();
             }
+            End();
+        }
+
+        private void PrecedingInvoiceLine(LineDocumentReference preceding, string? typeCode)
+        {
+            Start("InvoiceReferencedDocument");
+            Text("IssuerAssignedID", preceding.Number);
+            Text("LineID", preceding.LineId);
+            Text("TypeCode", typeCode);
+            if (preceding.Date is { } date) FormattedDate(date);
+            End();
+        }
+
+        private void PriceAllowanceCharge(AllowanceCharge ac)
+        {
+            Start("AppliedTradeAllowanceCharge");
+            Indicator(ac.IsCharge);
+            if (ac.Percentage is { } percentage) Text("CalculationPercent", Percent(percentage));
+            if (ac.BaseAmount is { } basis) Text("BasisAmount", Price(basis));
+            Text("ActualAmount", Price(ac.Amount ?? InvoiceCalculator.AmountOf(ac)));
+            Text("ReasonCode", ac.ReasonCode, "listID", ac.ReasonCodeListId);
+            Text("Reason", ac.Reason);
+            AmountIncludingTax("CategoryTradeTax", ac.AmountIncludingTax, Price);
+            End();
+        }
+
+        private void TypedPriceContent(TypedPrice price, InvoiceLine line)
+        {
+            Text("TypeCode", price.TypeCode);
+            Text("ChargeAmount", Price(price.Amount));
+            if (price.BaseQuantity is { } quantity) Text("BasisQuantity", Quantity(quantity), "unitCode", price.BaseQuantityUnitCode ?? line.UnitCode);
+        }
+
+        /// <summary>A tax group that holds nothing but an amount including VAT.</summary>
+        private void AmountIncludingTax(string element, decimal? amount, Func<decimal, string> format)
+        {
+            if (amount is not { } value) return;
+            Start(element);
+            Text("TypeCode", "VAT");
+            Text("GrandTotalAmount", format(value));
             End();
         }
 
@@ -799,6 +849,8 @@ public static class CiiWriter
                     }
                     Text("DueDateTypeCode", _inv.TaxPointDateCode);
                     if (b.Rate is { } rate) Text("RateApplicablePercent", Percent(rate));
+                    if (_ext?.VatBasesIncludingTax.FirstOrDefault(t => t.Category == b.Category && InvoiceCalculator.EffectiveRate(t.Category, t.Rate) == b.Rate)?.AmountIncludingTax is { } including)
+                        Text("GrandTotalAmount", Amount(including));
                     End();
                 }
 
@@ -811,7 +863,7 @@ public static class CiiWriter
                         Start("SpecifiedLogisticsServiceCharge");
                         Text("Description", charge.Description);
                         Text("AppliedAmount", Amount(charge.Amount));
-                        foreach (var tax in charge.Taxes) ExtendedTaxElement("AppliedTradeTax", tax);
+                        foreach (var tax in charge.Taxes) ExtendedTaxElement("AppliedTradeTax", tax, Amount);
                         End();
                     }
             }
@@ -906,7 +958,7 @@ public static class CiiWriter
         private VatExemption? ExemptionFor(VatCategory category)
             => _extended ? _inv.VatExemptions.FirstOrDefault(e => e.Category == category) : null;
 
-        private void ExtendedTaxElement(string element, ExtendedTax tax)
+        private void ExtendedTaxElement(string element, ExtendedTax tax, Func<decimal, string>? includingTax = null)
         {
             Start(element);
             if (tax.CalculatedAmount is { } calculated) Text("CalculatedAmount", Amount(calculated));
@@ -916,6 +968,7 @@ public static class CiiWriter
             Text("CategoryCode", tax.Category.ToCode());
             Text("ExemptionReasonCode", tax.ExemptionReasonCode ?? exemption?.ReasonCode);
             if (InvoiceCalculator.EffectiveRate(tax.Category, tax.Rate) is { } rate) Text("RateApplicablePercent", Percent(rate));
+            if (includingTax is not null && tax.AmountIncludingTax is { } including) Text("GrandTotalAmount", includingTax(including));
             End();
         }
 
@@ -1049,8 +1102,10 @@ public static class CiiWriter
                 if (_extended) Text("ExemptionReasonCode", ac.ExemptionReasonCode ?? chargeExemption?.ReasonCode);
                 if (InvoiceCalculator.EffectiveRate(ac.VatCategory, ac.VatRate) is { } rate)
                     Text("RateApplicablePercent", Percent(rate));
+                if (_extended && ac.AmountIncludingTax is { } including) Text("GrandTotalAmount", Amount(including));
                 End();
             }
+            else if (_extended) AmountIncludingTax("CategoryTradeTax", ac.AmountIncludingTax, Amount);
             End();
         }
 
