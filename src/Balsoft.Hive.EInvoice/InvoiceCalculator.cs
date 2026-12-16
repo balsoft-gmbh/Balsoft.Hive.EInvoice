@@ -132,6 +132,13 @@ public static class InvoiceCalculator
         _ => rate,
     };
 
+    /// <summary>BT-117 as BR-CO-17 calculates it: taxable amount times rate, rounded to two decimals.</summary>
+    internal static decimal CalculatedVat(decimal taxableAmount, decimal? rate) => rate is { } r ? Round(taxableAmount * r / 100m) : 0m;
+
+    /// <summary>The posted VAT amount of a breakdown group, or null when the invoice states none for it.</summary>
+    internal static StatedVatAmount? StatedVat(Invoice invoice, VatCategory category, decimal? rate)
+        => invoice.StatedVatAmounts.FirstOrDefault(s => s.Category == category && EffectiveRate(s.Category, s.Rate) == EffectiveRate(category, rate));
+
     /// <summary>Calculates totals and VAT breakdown of <paramref name="invoice"/>.</summary>
     public static InvoiceTotals Calculate(Invoice invoice) => Calculate(invoice, InvoiceProfile.EN16931);
 
@@ -179,7 +186,7 @@ public static class InvoiceCalculator
         decimal vatTotal = 0m;
         foreach (var (category, rate, basis) in groups)
         {
-            decimal tax = rate is { } r ? Round(basis * r / 100m) : 0m;
+            decimal tax = StatedVat(invoice, category, rate) is { } stated ? Round(stated.Amount) : CalculatedVat(basis, rate);
             vatTotal += tax;
             var exemption = invoice.VatExemptions.FirstOrDefault(e => e.Category == category);
             // A category O line carries no rate (BR-O-05), but its breakdown states 0: EN 16931

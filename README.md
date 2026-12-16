@@ -12,7 +12,8 @@ as **CII** and **UBL**, and embedded into **PDF/A-3** hybrid invoices.
   documented with its number (`BuyerReference` is BT-10, `Seller` is BG-4).
 - **Totals you cannot get wrong.** Line net amounts, document totals and the VAT breakdown
   are calculated from the lines exactly as EN 16931 prescribes: rounding per VAT category,
-  allowances and charges, prepaid and rounding amounts.
+  allowances and charges, prepaid and rounding amounts. A VAT amount your ERP has already
+  posted can be stated per rate, and the check says when it is too far off.
 - **Rules before sending.** A pre-flight check reports what a receiver's validator would
   reject, with the official rule id: `[BR-DE-15] XRechnung requires the buyer reference`.
 - **Read what you receive.** CII and UBL readers turn incoming documents back into the

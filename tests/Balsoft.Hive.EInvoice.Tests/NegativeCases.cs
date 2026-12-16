@@ -63,6 +63,7 @@ public static class NegativeCases
         new("unknown-address-scheme", "BR-CL-25", "BR-CL-25", () => With(i => i.Buyer.ElectronicAddress = new SchemedIdentifier("ap@muster-kunde.de", "MAIL"))),
         new("credit-transfer-without-account", "BR-DE-23-a", "BR-DE-23-a", () => With(i => i.PaymentInstructions!.CreditTransfers.Clear())),
         new("vat-id-without-prefix", "BR-CO-09", "BR-CO-09", () => With(i => i.Buyer.VatIdentifier = "123456789")),
+        new("stated-vat-too-far-off", "BR-CO-17", "BR-CO-17", () => Samples.StatedVat(1.10m)),
         new("allowance-without-reason", "BR-33", "BR-33", () => With(i => { i.AllowancesAndCharges[0].Reason = null; i.AllowancesAndCharges[0].ReasonCode = null; }, Samples.AllowancesCharges)),
         new("period-end-before-start", "BR-29", "BR-29", () => With(i => i.InvoicingPeriod = new Period(new DateTime(2026, 8, 31), new DateTime(2026, 8, 1)))),
         new("direct-debit-without-creditor-id", "BR-DE-30", "BR-DE-30", () => With(i => i.PaymentInstructions!.DirectDebit!.CreditorIdentifier = null, Samples.DirectDebit)),

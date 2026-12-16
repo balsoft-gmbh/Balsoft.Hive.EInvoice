@@ -53,6 +53,65 @@ public class CalculatorTests
     }
 
     [Fact]
+    public void StatedVatAmountReplacesTheCalculatedOneOfItsCategoryAndRate()
+    {
+        var inv = Samples.MixedVat();
+        inv.StatedVatAmounts.Add(new StatedVatAmount(VatCategory.StandardRate, 19m, 38.95m));
+        var totals = inv.CalculateTotals();
+
+        Assert.Equal(38.95m, totals.VatBreakdown.Single(b => b.Rate == 19m).TaxAmount);
+        Assert.Equal(204.95m, totals.VatBreakdown.Single(b => b.Rate == 19m).TaxableAmount);
+        Assert.Equal(2.10m, totals.VatBreakdown.Single(b => b.Rate == 7m).TaxAmount);
+        Assert.Equal(41.05m, totals.VatTotal);
+        Assert.Equal(totals.TaxExclusiveAmount + 41.05m, totals.TaxInclusiveAmount);
+        Assert.Equal(totals.TaxInclusiveAmount, totals.AmountDue);
+    }
+
+    [Fact]
+    public void StatedVatAmountOfAnotherRateChangesNothing()
+    {
+        var inv = Samples.MixedVat();
+        inv.StatedVatAmounts.Add(new StatedVatAmount(VatCategory.StandardRate, 16m, 99m));
+        Assert.Equal(41.04m, inv.CalculateTotals().VatTotal);
+    }
+
+    [Theory]
+    [InlineData("0.01", true)]
+    [InlineData("-0.99", true)]
+    [InlineData("1.00", false)]
+    [InlineData("-1.00", false)]
+    public void StatedVatAmountIsValidWithinTheToleranceOfTheOfficialRule(string difference, bool valid)
+    {
+        var inv = Samples.MixedVat();
+        inv.StatedVatAmounts.Add(new StatedVatAmount(VatCategory.StandardRate, 19m,
+            38.94m + decimal.Parse(difference, System.Globalization.CultureInfo.InvariantCulture)));
+        var issues = InvoiceValidator.Validate(inv, InvoiceProfile.EN16931).Issues.Where(i => i.RuleId == "BR-CO-17").ToList();
+        Assert.Equal(valid ? 0 : 1, issues.Count);
+    }
+
+    [Fact]
+    public void StatedVatAmountWithoutABreakdownGroupIsAnError()
+    {
+        var inv = Samples.MixedVat();
+        inv.StatedVatAmounts.Add(new StatedVatAmount(VatCategory.StandardRate, 16m, 1m));
+        var issue = Assert.Single(InvoiceValidator.Validate(inv, InvoiceProfile.EN16931).Issues, i => i.RuleId == "BR-CO-17");
+        Assert.Contains("16", issue.Message);
+    }
+
+    [Fact]
+    public void StatedVatAmountReachesCiiAndUbl()
+    {
+        var inv = Samples.MixedVat();
+        inv.StatedVatAmounts.Add(new StatedVatAmount(VatCategory.StandardRate, 19m, 38.95m));
+        string cii = CiiWriter.WriteToString(inv, InvoiceProfile.XRechnung);
+        string ubl = UblWriter.WriteToString(inv, InvoiceProfile.XRechnung);
+        Assert.Contains("<ram:CalculatedAmount>38.95</ram:CalculatedAmount>", cii);
+        Assert.Contains(">41.05</ram:TaxTotalAmount>", cii);
+        Assert.Contains(">38.95</cbc:TaxAmount>", ubl);
+        Assert.Contains(">41.05</cbc:TaxAmount>", ubl);
+    }
+
+    [Fact]
     public void PrepaidAndRoundingAdjustTheAmountDue()
     {
         var totals = Samples.PrepaidRounding().CalculateTotals();

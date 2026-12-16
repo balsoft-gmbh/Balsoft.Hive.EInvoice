@@ -135,6 +135,14 @@ public sealed class Invoice
     /// </summary>
     public List<VatExemption> VatExemptions { get; } = new();
 
+    /// <summary>
+    /// VAT amounts (BT-117) the issuing system has already posted, one per VAT category and rate. An ERP that rounds in
+    /// another way can be a cent off the calculated amount; the stated amount then goes into the breakdown and every
+    /// total that contains it. Empty by default, and the readers leave it empty: they report a difference as a
+    /// discrepancy. EN 16931 tolerates less than 1.00 per category (BR-CO-17).
+    /// </summary>
+    public List<StatedVatAmount> StatedVatAmounts { get; } = new();
+
     /// <summary>BT-113 Paid amount (prepayments), deducted from the amount due.</summary>
     public decimal? PrepaidAmount { get; set; }
 
@@ -207,6 +215,30 @@ public sealed class CashDiscount
 
     /// <summary>Base amount the percentage applies to, when it is not the full amount due.</summary>
     public decimal? BaseAmount { get; set; }
+}
+
+/// <summary>The posted VAT amount of one VAT category and rate (BT-117), see <see cref="Invoice.StatedVatAmounts"/>.</summary>
+public sealed class StatedVatAmount
+{
+    /// <summary>Creates a stated VAT amount.</summary>
+    public StatedVatAmount() { }
+
+    /// <summary>Creates the stated VAT amount of a category and rate.</summary>
+    public StatedVatAmount(VatCategory category, decimal? rate, decimal amount)
+    {
+        Category = category;
+        Rate = rate;
+        Amount = amount;
+    }
+
+    /// <summary>BT-118 VAT category the amount belongs to.</summary>
+    public VatCategory Category { get; set; }
+
+    /// <summary>BT-119 VAT rate the amount belongs to.</summary>
+    public decimal? Rate { get; set; }
+
+    /// <summary>BT-117 VAT amount as posted.</summary>
+    public decimal Amount { get; set; }
 }
 
 /// <summary>An exemption reason for one VAT category in the breakdown (BT-120, BT-121).</summary>

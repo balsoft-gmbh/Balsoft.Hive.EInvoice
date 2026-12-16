@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-17
+
+### Added
+- `Invoice.StatedVatAmounts`: the VAT amount an ERP has already posted for a VAT category and rate (BT-117). It replaces
+  the calculated amount in the breakdown and in BT-110, BT-112 and BT-115, so the e-invoice equals the posted invoice when
+  the ERP rounds in another way. The pre-flight check reports `BR-CO-17` when a stated amount is 1.00 or more off the
+  calculated one, which is where the official artefacts reject it, or belongs to no VAT category and rate of the invoice.
+
 ## [1.3.0] - 2026-12-15
 
 ZUGFeRD 2.6 / Factur-X 1.10 (published 2026-12-08, valid from 2027-01-04). XRechnung 3.0.2 and Peppol are unchanged.

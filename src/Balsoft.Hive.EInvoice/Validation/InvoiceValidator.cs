@@ -427,6 +427,27 @@ public static class InvoiceValidator
                 if (Has(e.Reason) || Has(e.ReasonCode))
                     Error(e.Category == VatCategory.StandardRate ? "BR-S-10" : "BR-Z-10",
                         $"The VAT breakdown for category {e.Category.ToCode()} shall not have an exemption reason.", "BT-120, BT-121");
+
+            StatedVat();
+        }
+
+        /// <summary>BR-CO-17: the official artefacts accept a VAT amount less than 1.00 off the calculated one, and none at all at rate zero.</summary>
+        private void StatedVat()
+        {
+            if (_inv.StatedVatAmounts.Count == 0) return;
+            var breakdown = InvoiceCalculator.Calculate(_inv, _profile).VatBreakdown;
+            foreach (var group in breakdown)
+            {
+                if (InvoiceCalculator.StatedVat(_inv, group.Category, group.Rate) is null) continue;
+                decimal calculated = InvoiceCalculator.CalculatedVat(group.TaxableAmount, group.Rate);
+                decimal difference = Math.Abs(group.TaxAmount - calculated);
+                if (difference >= 1m || (difference != 0m && group.Rate is null or 0m))
+                    Error("BR-CO-17", FormattableString.Invariant($"The stated VAT amount {group.TaxAmount:0.00} for category {group.Category.ToCode()} at {group.Rate ?? 0m:0.##} % is not the taxable amount {group.TaxableAmount:0.00} times the rate ({calculated:0.00})."), "BT-117");
+            }
+            foreach (var stated in _inv.StatedVatAmounts)
+                if (!breakdown.Any(g => g.Category == stated.Category
+                        && (InvoiceCalculator.EffectiveRate(g.Category, g.Rate) == InvoiceCalculator.EffectiveRate(stated.Category, stated.Rate))))
+                    Error("BR-CO-17", FormattableString.Invariant($"A VAT amount is stated for category {stated.Category.ToCode()} at {stated.Rate ?? 0m:0.##} %, which no line, allowance or charge has."), "BT-117");
         }
 
         // ── remaining document level terms ────────────────────────────────────

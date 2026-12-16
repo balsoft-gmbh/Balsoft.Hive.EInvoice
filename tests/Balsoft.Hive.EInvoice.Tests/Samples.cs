@@ -35,6 +35,24 @@ public static class Samples
         ["22-extended-terms"] = ExtendedFull,
     };
 
+    /// <summary>
+    /// Invoices with a posted VAT amount off the calculated one. The official tools accept them; they are not in
+    /// <see cref="All"/> because a reader reports the difference, so they do not round-trip.
+    /// </summary>
+    public static IReadOnlyDictionary<string, Func<Invoice>> WithStatedVat { get; } = new Dictionary<string, Func<Invoice>>
+    {
+        ["23-stated-vat-one-cent"] = () => StatedVat(0.01m),
+        ["24-stated-vat-99-cents"] = () => StatedVat(-0.99m),
+    };
+
+    /// <summary>The mixed VAT sample (204.95 at 19 %, 38.94 calculated) with a posted 19 % amount <paramref name="difference"/> off.</summary>
+    public static Invoice StatedVat(decimal difference)
+    {
+        var inv = MixedVat();
+        inv.StatedVatAmounts.Add(new StatedVatAmount(VatCategory.StandardRate, 19m, 38.94m + difference));
+        return inv;
+    }
+
     public static Invoice Base(string number = "RE-2026-0001")
     {
         var inv = new Invoice

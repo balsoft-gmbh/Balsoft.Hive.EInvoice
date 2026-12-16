@@ -33,7 +33,7 @@ public sealed class ExternalValidationFixture
                 string dir = Path.Combine(OutputDirectory, syntax, profile.ToString());
                 Directory.CreateDirectory(dir);
                 var files = new List<string>();
-                foreach (var (name, build) in Samples.All)
+                foreach (var (name, build) in Samples.All.Concat(Samples.WithStatedVat))
                 {
                     string file = Path.Combine(dir, name + ".xml");
                     File.WriteAllBytes(file, syntax == "ubl" ? UblWriter.Write(build(), profile) : CiiWriter.Write(build(), profile));
@@ -63,7 +63,7 @@ public sealed class ExternalValidationTests : IClassFixture<ExternalValidationFi
         var data = new TheoryData<string, string, InvoiceProfile>();
         foreach (var syntax in ExternalValidationFixture.Syntaxes)
             foreach (var p in ExternalValidationFixture.KositProfiles)
-                foreach (var n in Samples.All.Keys)
+                foreach (var n in Samples.All.Keys.Concat(Samples.WithStatedVat.Keys))
                     data.Add(syntax, n, p);
         return data;
     }
