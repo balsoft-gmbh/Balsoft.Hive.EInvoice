@@ -14,6 +14,12 @@ All notable changes to this project are documented here. The format follows
   the ERP rounds in another way. The pre-flight check reports `BR-CO-17` when a stated amount is 1.00 or more off the
   calculated one, which is where the official artefacts reject it, or belongs to no VAT category and rate of the invoice.
 
+### Fixed
+- UBL with several credit transfer accounts (BG-17) writes the due date of a credit note (BT-9) and the payment means text
+  (BT-82) only in the first `cac:PaymentMeans`. Every account carried its own copy before, which breaks UBL-SR-45 and
+  UBL-SR-46. CII is unchanged: it repeats the code and the text in each payment means, as CII-SR-467 and CII-SR-468 expect.
+  New samples with four accounts and with a two-account credit note go through KoSIT and Mustang.
+
 ## [1.3.0] - 2026-12-15
 
 ZUGFeRD 2.6 / Factur-X 1.10 (published 2026-12-08, valid from 2027-01-04). XRechnung 3.0.2 and Peppol are unchanged.
